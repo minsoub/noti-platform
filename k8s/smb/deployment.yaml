@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
       - name: api
-        image: asia-northeast3-docker.pkg.dev/project-cb914de7-6f2d-4b1c-baf/notiflex/api:v0.1.1
+        image: asia-northeast3-docker.pkg.dev/project-cb914de7-6f2d-4b1c-baf/notiflex/api:sha-270b650
         ports:
         - containerPort: 8080
         readinessProbe:
