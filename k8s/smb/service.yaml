@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: noti-api
+  namespace: notiflex
+spec:
+  selector:
+    app: noti-api
+  ports:
+  - port: 80
+    targetPort: 8080
+  type: ClusterIP
