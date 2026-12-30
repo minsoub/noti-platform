@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 )
 
+const version = "v0.1.1"
+
 var counter int64
 
 func main() {
@@ -16,6 +18,15 @@ func main() {
 	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+	})
+
+	http.HandleFunc("/version", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{
+			"service":      "noti-api",
+			"version":      version,
+			"generated_by": hostname,
+		})
 	})
 
 	http.HandleFunc("/id", func(w http.ResponseWriter, r *http.Request) {
