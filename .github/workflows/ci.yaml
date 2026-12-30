@@ -1,0 +1,45 @@
+name: CI - build & push image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - '.github/workflows/ci.yaml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write   # Workload Identity Federation(OIDC) 토큰 발급에 필요
+
+jobs:
+  build-push:
+    runs-on: ubuntu-latest
+    env:
+      REGION: asia-northeast3
+      REPO: notiflex
+      IMAGE_NAME: api
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SA }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
+
+      - name: Build and push image (SHA tag)
+        run: |
+          IMAGE="${REGION}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${REPO}/${IMAGE_NAME}:sha-${GITHUB_SHA::7}"
+          echo "Building $IMAGE"
+          docker build -t "$IMAGE" app/
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_STEP_SUMMARY"
