@@ -10,7 +10,7 @@
 | ch2 | 2.3 gcloud 설정 | ✅ | 2026-12-30 | 프로젝트/리전/존 설정, Artifact Registry Docker 인증 |
 | ch2 | 2.4 GitHub 저장소 | ✅ | 2026-12-30 | gh CLI 설치, origin: minsoub/noti-platform |
 | ch2 | 2.5 GKE 클러스터 | ✅ | 2026-12-30 | noti-cluster (asia-northeast3-a), Gateway API 활성 |
-| ch2 | 2.6 빌드/배포 | 🔄 | | 이미지 빌드 이슈 해결(go.mod/권한), GKE 배포 진행 예정 |
+| ch2 | 2.6 빌드/배포 | ✅ | 2026-12-30 | api:v0.1.0 빌드·푸시, GKE 배포(2 replicas) 및 /health·/id 동작 검증 완료 |
 | ch2 | 2.7 첫 커밋 | ✅ | 2026-12-30 | 초기 커밋 & push origin main |
 | ch3 | 3.2 GitOps 도구 | ⬜ | | |
 | ch3 | 3.3 기능 추가 | ⬜ | | |
@@ -58,7 +58,7 @@
 
 | 노드풀 | 머신 타입 | 노드 수 | 주요 워크로드 |
 |--------|----------|---------|-------------|
-| default-pool | e2-medium (Spot) | 2 | noti-api (배포 예정) |
+| default-pool | e2-medium (Spot) | 2 | noti-api (배포 완료, 2 replicas) |
 
 - 클러스터: `noti-cluster` / 존: `asia-northeast3-a` (서울) / GKE Standard Zonal
 - GCP 프로젝트: `project-cb914de7-6f2d-4b1c-baf`
