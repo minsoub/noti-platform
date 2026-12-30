@@ -6,7 +6,7 @@ B2B 알림 SaaS 플랫폼, Kubernetes 운영 환경 구축 실습 프로젝트
 - **언어**: Go (표준 라이브러리만 사용, 외부 프레임워크 없음)
 - **컨테이너** : scratch 베이스 이미지 (최소 크기)
 - **인프라** : GKE Standard (Zonal)
-- **CI/CD**: GitHub Actions + ArgoCD (예정)
+- **CI/CD**: GitHub Actions(CI, WIF 키리스 인증) + ArgoCD(GitOps CD, v3.6.7)
 
 ## GCP 설정
 - **프로젝트 ID**: project-cb914de7-6f2d-4b1c-baf

@@ -12,10 +12,10 @@
 | ch2 | 2.5 GKE 클러스터 | ✅ | 2026-12-30 | noti-cluster (asia-northeast3-a), Gateway API 활성 |
 | ch2 | 2.6 빌드/배포 | ✅ | 2026-12-30 | api:v0.1.0 빌드·푸시, GKE 배포(2 replicas) 및 /health·/id 동작 검증 완료 |
 | ch2 | 2.7 첫 커밋 | ✅ | 2026-12-30 | 초기 커밋 & push origin main |
-| ch3 | 3.2 GitOps 도구 | ⬜ | | |
-| ch3 | 3.3 기능 추가 | ⬜ | | |
-| ch3 | 3.4 CI | ⬜ | | |
-| ch3 | 3.5 CI-CD 연결 | ⬜ | | |
+| ch3 | 3.2 GitOps 도구 | ✅ | 2026-12-30 | ArgoCD v3.6.7 설치, Application notiflex-smb (main→notiflex, selfHeal/prune) |
+| ch3 | 3.3 기능 추가 | ✅ | 2026-12-30 | /version 엔드포인트 추가, v0.1.1 롤링 업데이트 (ArgoCD 자동 동기화) |
+| ch3 | 3.4 CI | ✅ | 2026-12-30 | GitHub Actions, WIF 키리스 인증, sha-<7> 태그로 빌드·푸시 |
+| ch3 | 3.5 CI-CD 연결 | ✅ | 2026-12-30 | CI가 매니페스트 태그 자동 갱신·커밋 → ArgoCD 자동 배포 (E2E 검증) |
 | ch4 | 4.2 메트릭 모니터링 | ⬜ | | |
 | ch4 | 4.3 로그 수집 | ⬜ | | |
 | ch4 | 4.4 알림 | ⬜ | | |
@@ -42,17 +42,21 @@
 
 | 영역 | 선택 | 검토한 대안 | 선택 이유 |
 |------|------|-----------|----------|
-| | | | |
+| 배포 자동화(CD) | ArgoCD | Flux, Google Cloud Deploy, GitHub Actions 직접 apply | 선언형 YAML 그대로 추적, UI 가시성, 7장 App of Apps 네이티브 지원, Pull 방식이라 CI에 클러스터 자격증명 비노출 |
+| CI | GitHub Actions | Cloud Build 직접 호출 | 저장소와 통합, 방식 A(docker build/push)로 권한 단순 |
+| CI 인증 | Workload Identity Federation | SA 키(JSON) | 조직 정책이 SA 키 생성 차단 + 키리스라 유출 위험 없음 |
 
 ## 현재 버전
 
 | 컴포넌트 | 버전 | 변경 이력 |
 |---------|------|----------|
 | Go | 1.25 | 2.6에서 go.mod 생성 (golang:1.25-alpine) |
-| Notiflex 이미지 | api:v0.1.0 | asia-northeast3-docker.pkg.dev/project-cb914de7-6f2d-4b1c-baf/notiflex/api |
-| ArgoCD | | |
+| Notiflex 이미지 | api:sha-270b650 | 2.6 v0.1.0 → 3.3 v0.1.1 → 3.5부터 CI가 sha-<7> 태그 관리 |
+| ArgoCD | v3.6.7 | 3.2 설치 (서버/CLI 동일 버전) |
 | Kafka | | |
 | OTel SDK | | |
+
+엔드포인트: `/health`(상태), `/id`(카운터+hostname), `/version`(서비스/버전/hostname)
 
 ## 현재 리소스
 
@@ -73,3 +77,6 @@
 | 2.6 | Cloud Build API 활성화 직후 전파 전 재시도 → `PERMISSION_DENIED` | 전파 완료 후 재실행 (API는 미리 활성화 권장) |
 | 2.6 | 신규 프로젝트의 Compute 기본 SA 권한 없음 → `403 storage.objects.get` | Compute 기본 SA에 `roles/cloudbuild.builds.builder` 부여 |
 | 2.6 | `app/go.mod` 누락 → `COPY go.mod` 실패 | `go mod init notiflex` 상당의 go.mod 생성 (go 1.25) |
+| 3.4 | 조직 정책(`iam.disableServiceAccountKeyCreation`)으로 SA 키 발급 차단 | SA 키 대신 Workload Identity Federation(키리스)으로 전환 |
+| 3.4 | 첫 CI 실행 `artifactregistry.uploadArtifacts denied` | `github-ci` SA에 `roles/artifactregistry.writer` 재부여 (최초 부여가 IAM 전파 전 조용히 실패) |
+| 3.5 | CI SHA 태그 커밋과 로컬 시맨틱 버전 커밋 충돌 가능 | 태그 관리는 CI에 일임(로컬은 app/ 코드만 수정), 충돌 시 `git pull --no-rebase`로 해결 |
