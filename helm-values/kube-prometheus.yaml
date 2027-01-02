@@ -25,9 +25,11 @@ grafana:
   resources:
     requests:
       cpu: 50m
-      memory: 128Mi
+      memory: 192Mi
+    # Grafana 13.x는 기동 시 ~230Mi+ 사용 → 256Mi limit은 OOMKilled 유발.
+    # 512Mi로 여유 확보.
     limits:
-      memory: 256Mi
+      memory: 512Mi
 
 # ---------------- Alertmanager ----------------
 alertmanager:
