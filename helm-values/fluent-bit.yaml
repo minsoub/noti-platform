@@ -1,0 +1,15 @@
+# Fluent Bit (grafana/fluent-bit, Loki go 플러그인) — DaemonSet, 노드당 1개 (가드레일 ch4.3)
+# 설치: helm install fluent-bit grafana/fluent-bit -n monitoring -f helm-values/fluent-bit.yaml
+# 노드 로그를 수집해 Loki로 전송한다.
+loki:
+  serviceName: loki      # Loki SingleBinary 서비스명 (기본 "${RELEASE}-loki"가 아님)
+  servicePort: 3100
+  serviceScheme: http
+
+# e2-medium 메모리 제약 — 경량 유지
+resources:
+  requests:
+    cpu: 15m
+    memory: 32Mi
+  limits:
+    memory: 96Mi

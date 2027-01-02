@@ -1,0 +1,65 @@
+# Loki — SingleBinary 모드, e2-medium 메모리 제약용 최소 구성 (가드레일 ch4.3)
+# 설치: helm install loki grafana/loki -n monitoring -f helm-values/loki.yaml
+deploymentMode: SingleBinary
+
+loki:
+  auth_enabled: false
+  # schema_config 자동 생성(없으면 "You must provide a schema_config" CrashLoop)
+  useTestSchema: true
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+    # 최신 chart 필수(없으면 "Please define loki.storage.bucketNames.chunks" 에러)
+    bucketNames:
+      chunks: chunks
+      ruler: ruler
+      admin: admin
+  limits_config:
+    retention_period: 72h
+    allow_structured_metadata: true
+
+singleBinary:
+  replicas: 1
+  persistence:
+    # filesystem 저장소는 /var/loki에 쓰기 볼륨이 필요(루트FS read-only).
+    # 작은 PVC로 영속 확보(GKE 기본 standard-rwo → PD).
+    enabled: true
+    size: 5Gi
+  resources:
+    requests:
+      cpu: 20m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+# SingleBinary이므로 분산 타깃 비활성화
+backend:
+  replicas: 0
+read:
+  replicas: 0
+write:
+  replicas: 0
+
+# 메모리 절약: 무거운 선택 컴포넌트 전부 비활성화
+gateway:
+  enabled: false
+chunksCache:
+  enabled: false          # 기본 memcached(수 GB) — 반드시 off
+resultsCache:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false
+monitoring:
+  selfMonitoring:
+    enabled: false
+    grafanaAgent:
+      installOperator: false
+  serviceMonitor:
+    enabled: false
+  rules:
+    enabled: false
+  dashboards:
+    enabled: false
