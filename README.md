@@ -90,7 +90,8 @@ noti-api / 노드 ──메트릭(Pull)──> Prometheus ─┐
 ├── k8s/monitoring/           # 관측(4장) 매니페스트
 │   ├── notiflex-dashboard.yaml  # Grafana 대시보드 ConfigMap(grafana_dashboard=1)
 │   ├── notiflex-dashboard.json  # 대시보드 원본 JSON
-│   └── loki-datasource.yaml     # Grafana Loki 데이터소스(grafana_datasource=1)
+│   ├── loki-datasource.yaml     # Grafana Loki 데이터소스(grafana_datasource=1)
+│   └── notiflex-alerts.yaml     # PrometheusRule(알림) — release=kube-prometheus
 ├── helm-values/              # Helm 차트 values (4장)
 │   ├── kube-prometheus.yaml  # Prometheus/Grafana/Alertmanager 리소스 축소
 │   ├── loki.yaml             # Loki SingleBinary + PVC
@@ -332,6 +333,19 @@ kubectl --context noti-cluster port-forward svc/kube-prometheus-grafana -n monit
 
 > HTTP 요청 수 패널은 noti-api에 Prometheus 계측(이후 챕터)을 붙이면 채워진다.
 
+### 4.4 알림 — PrometheusRule
+
+```bash
+# release: kube-prometheus 라벨이 있어야 Prometheus가 규칙을 로드한다
+kubectl --context noti-cluster apply -f k8s/monitoring/notiflex-alerts.yaml
+
+# 로드/평가 확인 (state=inactive, health=ok)
+kubectl --context noti-cluster port-forward svc/kube-prometheus-kube-prome-prometheus -n monitoring 9090:9090
+# → http://localhost:9090/alerts
+```
+알림 규칙(`notiflex-alerts`): **PodRestartTooMany**(5분 내 재시작 2회 초과), **NotiApiDown**(가용 레플리카 0),
+**NotiApiReplicasMismatch**(가용 < 희망). Alertmanager로 라우팅된다(채널 연동은 이후 확장).
+
 ---
 
 ## 전체 개발 흐름 (push → 자동 배포)
@@ -412,7 +426,7 @@ gcloud artifacts docker images list \
 |----|------|------|
 | **2장** 환경 구성 & 첫 배포 | ✅ | gcloud/kubectl/gh, noti-cluster, 이미지 빌드·배포·검증 |
 | **3장** GitOps & CI/CD | ✅ | ArgoCD, GitHub Actions(WIF), CI↔ArgoCD 완전 자동화 |
-| **4장** 관측 가능성 | 🟡 | 4.2 메트릭(Prometheus/Grafana) ✅, 4.3 로그(Loki/Fluent Bit) ✅, 4.4 알림 예정 |
+| **4장** 관측 가능성 | ✅ | 4.2 메트릭(Prometheus/Grafana), 4.3 로그(Loki/Fluent Bit), 4.4 알림(PrometheusRule/Alertmanager) |
 | 5장 무중단 배포 | ⬜ | Gateway API, Blue/Green (예정) |
 | 6~9장 | ⬜ | 캐시/시크릿/Canary, 규모 확장, 메시징/트레이싱, 회고 (예정) |
 

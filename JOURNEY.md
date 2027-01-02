@@ -18,7 +18,7 @@
 | ch3 | 3.5 CI-CD 연결 | ✅ | 2026-12-30 | CI가 매니페스트 태그 자동 갱신·커밋 → ArgoCD 자동 배포 (E2E 검증) |
 | ch4 | 4.2 메트릭 모니터링 | ✅ | 2027-01-02 | kube-prometheus-stack(Prometheus/Grafana/Alertmanager/kube-state-metrics/node-exporter) 설치, Notiflex Overview 대시보드 생성 |
 | ch4 | 4.3 로그 수집 | ✅ | 2027-01-02 | Loki SingleBinary(PVC 5Gi) + Fluent Bit DaemonSet, Grafana Loki 데이터소스 — `{namespace="notiflex"}` 조회 검증 |
-| ch4 | 4.4 알림 | ⬜ | | |
+| ch4 | 4.4 알림 | ✅ | 2027-01-02 | PrometheusRule `notiflex-alerts` (재시작 과다/가용 레플리카 0/레플리카 부족) — release 라벨로 로드·평가 확인 |
 | ch5 | 5.2 트래픽 관리 | ⬜ | | |
 | ch5 | 5.3 무중단 배포 | ⬜ | | |
 | ch6 | 6.1 캐시 | ⬜ | | |

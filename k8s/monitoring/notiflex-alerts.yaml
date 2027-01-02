@@ -1,0 +1,44 @@
+# Notiflex 알림 규칙 (ch4.4)
+# release: kube-prometheus 라벨이 있어야 Prometheus가 이 규칙을 로드한다(Helm release명과 일치).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: notiflex-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus
+spec:
+  groups:
+    - name: notiflex-alerts
+      rules:
+        # 5분 내 컨테이너 재시작 2회 초과(CrashLoop 징후)
+        - alert: PodRestartTooMany
+          expr: increase(kube_pod_container_status_restarts_total{namespace="notiflex"}[5m]) > 2
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{ $labels.pod }} 재시작 과다"
+            description: "5분 내 {{ $value }}회 재시작 (namespace=notiflex)"
+
+        # 가용 레플리카 0 — 서비스 다운
+        - alert: NotiApiDown
+          expr: kube_deployment_status_replicas_available{namespace="notiflex", deployment="noti-api"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "noti-api 가용 레플리카 없음"
+            description: "noti-api Deployment의 Ready 레플리카가 2분간 0개"
+
+        # 가용 < 희망 레플리카 — 일부 Pod 비정상
+        - alert: NotiApiReplicasMismatch
+          expr: |
+            kube_deployment_status_replicas_available{namespace="notiflex", deployment="noti-api"}
+              < kube_deployment_spec_replicas{namespace="notiflex", deployment="noti-api"}
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "noti-api 레플리카 부족"
+            description: "가용 {{ $value }} < 희망 레플리카 (5분 지속)"
