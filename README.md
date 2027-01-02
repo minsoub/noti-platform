@@ -17,10 +17,11 @@ B2B 알림 SaaS 플랫폼 **Notiflex**를 GKE 위에 올리고 GitOps·CI/CD로 
 4. [사전 준비 (도구 설치)](#사전-준비-도구-설치)
 5. [2장 — 환경 구성 & 첫 배포](#2장--환경-구성--첫-배포)
 6. [3장 — GitOps & CI/CD](#3장--gitops--cicd)
-7. [전체 개발 흐름 (push → 자동 배포)](#전체-개발-흐름-push--자동-배포)
-8. [자주 쓰는 명령어](#자주-쓰는-명령어)
-9. [트러블슈팅 이력](#트러블슈팅-이력)
-10. [진행 현황](#진행-현황)
+7. [4장 — 관측 가능성 (모니터링 & 로깅)](#4장--관측-가능성-모니터링--로깅)
+8. [전체 개발 흐름 (push → 자동 배포)](#전체-개발-흐름-push--자동-배포)
+9. [자주 쓰는 명령어](#자주-쓰는-명령어)
+10. [트러블슈팅 이력](#트러블슈팅-이력)
+11. [진행 현황](#진행-현황)
 
 ---
 
@@ -39,6 +40,16 @@ B2B 알림 SaaS 플랫폼 **Notiflex**를 GKE 위에 올리고 GitOps·CI/CD로 
 - **CI 인증**: Workload Identity Federation(키리스, SA 키 없음)
 - **CD 방식**: ArgoCD Pull 방식 (클러스터 자격증명을 CI에 노출하지 않음)
 
+**관측 가능성 (4장, `monitoring` 네임스페이스)**
+
+```
+noti-api / 노드 ──메트릭(Pull)──> Prometheus ─┐
+                                              ├──> Grafana (대시보드 / Explore)
+노드 로그 ──Fluent Bit(Push)──> Loki ─────────┘
+```
+- 메트릭: Prometheus가 node-exporter·kube-state-metrics·cAdvisor를 **Pull 수집**
+- 로그: Fluent Bit(DaemonSet)가 컨테이너 로그를 **Loki로 전송**, Grafana에서 조회
+
 ---
 
 ## 기술 스택
@@ -51,6 +62,8 @@ B2B 알림 SaaS 플랫폼 **Notiflex**를 GKE 위에 올리고 GitOps·CI/CD로 
 | 레지스트리 | Artifact Registry | `notiflex` Docker 저장소 |
 | CI | GitHub Actions | WIF 키리스 인증, 방식 A(docker build/push) |
 | CD | ArgoCD v3.6.7 | GitOps, selfHeal/prune |
+| 메트릭 | kube-prometheus-stack 97.3.1 | Prometheus v3.17.0 + Grafana 13.4.1 + Alertmanager + kube-state-metrics + node-exporter |
+| 로그 | Loki 7.8.0 + Fluent Bit 2.6.0 | Loki SingleBinary(PVC 5Gi), Fluent Bit DaemonSet |
 
 ### 애플리케이션 엔드포인트 (`app/main.go`, 포트 8080)
 
@@ -74,6 +87,14 @@ B2B 알림 SaaS 플랫폼 **Notiflex**를 GKE 위에 올리고 GitOps·CI/CD로 
 │   ├── namespace.yaml        # ns: notiflex
 │   ├── deployment.yaml       # noti-api, replicas 2, 이미지 태그는 CI가 갱신
 │   └── service.yaml          # ClusterIP 80→8080
+├── k8s/monitoring/           # 관측(4장) 매니페스트
+│   ├── notiflex-dashboard.yaml  # Grafana 대시보드 ConfigMap(grafana_dashboard=1)
+│   ├── notiflex-dashboard.json  # 대시보드 원본 JSON
+│   └── loki-datasource.yaml     # Grafana Loki 데이터소스(grafana_datasource=1)
+├── helm-values/              # Helm 차트 values (4장)
+│   ├── kube-prometheus.yaml  # Prometheus/Grafana/Alertmanager 리소스 축소
+│   ├── loki.yaml             # Loki SingleBinary + PVC
+│   └── fluent-bit.yaml       # Fluent Bit → Loki
 ├── argocd/
 │   └── notiflex-smb.yaml     # ArgoCD Application (main의 k8s/smb → notiflex)
 ├── .github/workflows/
@@ -259,6 +280,60 @@ ArgoCD가 감지해 자동 배포.
 
 ---
 
+## 4장 — 관측 가능성 (모니터링 & 로깅)
+
+> 모두 `monitoring` 네임스페이스. Helm 차트 + values(`helm-values/`)로 설치하며,
+> e2-medium 메모리 제약에 맞춰 리소스를 축소했다.
+
+### 4.2 메트릭 — Prometheus + Grafana
+
+```bash
+kubectl --context noti-cluster create namespace monitoring
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+
+# kube-prometheus-stack (Prometheus/Grafana/Alertmanager/kube-state-metrics/node-exporter)
+helm install kube-prometheus prometheus-community/kube-prometheus-stack \
+  -n monitoring -f helm-values/kube-prometheus.yaml
+
+# Notiflex 대시보드(ConfigMap, grafana_dashboard=1 → 사이드카 자동 로드)
+kubectl --context noti-cluster apply -f k8s/monitoring/notiflex-dashboard.yaml
+```
+
+### 4.3 로그 — Loki + Fluent Bit
+
+```bash
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo update
+
+# Loki (SingleBinary, filesystem + PVC 5Gi)
+helm install loki grafana/loki -n monitoring -f helm-values/loki.yaml
+
+# Fluent Bit (DaemonSet → Loki)
+helm install fluent-bit grafana/fluent-bit -n monitoring -f helm-values/fluent-bit.yaml
+
+# Grafana Loki 데이터소스(grafana_datasource=1)
+kubectl --context noti-cluster apply -f k8s/monitoring/loki-datasource.yaml
+```
+
+### Grafana 접속 & 조회
+
+```bash
+# admin 비밀번호
+kubectl --context noti-cluster -n monitoring get secret kube-prometheus-grafana \
+  -o jsonpath='{.data.admin-password}' | base64 -d; echo
+
+# 포트포워딩 (별도 터미널)
+kubectl --context noti-cluster port-forward svc/kube-prometheus-grafana -n monitoring 3000:80
+# → http://localhost:3000 (ID: admin)
+```
+- **대시보드**: Dashboards → `Notiflex` 폴더 → *Notiflex Overview* (Pod CPU/메모리, 재시작, 레플리카, 트래픽)
+- **로그**: Explore → 데이터소스 `Loki` → 쿼리 `{namespace="notiflex"}`
+
+> HTTP 요청 수 패널은 noti-api에 Prometheus 계측(이후 챕터)을 붙이면 채워진다.
+
+---
+
 ## 전체 개발 흐름 (push → 자동 배포)
 
 ```bash
@@ -325,6 +400,9 @@ gcloud artifacts docker images list \
 | 3.4 | 조직 정책이 SA 키 생성 차단 | SA 키 대신 Workload Identity Federation(키리스) |
 | 3.4 | CI `artifactregistry.uploadArtifacts denied` | `github-ci` SA에 `artifactregistry.writer` 재부여(IAM 전파) |
 | 3.5 | CI SHA 커밋 ↔ 로컬 시맨틱 버전 충돌 | 태그는 CI에 일임, 충돌 시 `git pull --no-rebase` |
+| 4.2 | Grafana OOMKilled (256Mi limit 초과) 재시작 반복 | 메모리 limit 256→512Mi 상향 |
+| 4.3 | Loki read-only 루트FS에 `/var/loki` 생성 실패(emptyDir) | PVC(5Gi)로 변경, `helm uninstall` 후 재설치 |
+| 4.3 | Loki 기본 memcached 캐시로 메모리 초과 위험 | `chunksCache`/`resultsCache` 비활성화 |
 
 ---
 
@@ -334,7 +412,7 @@ gcloud artifacts docker images list \
 |----|------|------|
 | **2장** 환경 구성 & 첫 배포 | ✅ | gcloud/kubectl/gh, noti-cluster, 이미지 빌드·배포·검증 |
 | **3장** GitOps & CI/CD | ✅ | ArgoCD, GitHub Actions(WIF), CI↔ArgoCD 완전 자동화 |
-| 4장 관측 가능성 | ⬜ | Prometheus, Grafana, Loki (예정) |
+| **4장** 관측 가능성 | 🟡 | 4.2 메트릭(Prometheus/Grafana) ✅, 4.3 로그(Loki/Fluent Bit) ✅, 4.4 알림 예정 |
 | 5장 무중단 배포 | ⬜ | Gateway API, Blue/Green (예정) |
 | 6~9장 | ⬜ | 캐시/시크릿/Canary, 규모 확장, 메시징/트레이싱, 회고 (예정) |
 

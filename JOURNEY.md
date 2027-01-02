@@ -16,8 +16,8 @@
 | ch3 | 3.3 기능 추가 | ✅ | 2026-12-30 | /version 엔드포인트 추가, v0.1.1 롤링 업데이트 (ArgoCD 자동 동기화) |
 | ch3 | 3.4 CI | ✅ | 2026-12-30 | GitHub Actions, WIF 키리스 인증, sha-<7> 태그로 빌드·푸시 |
 | ch3 | 3.5 CI-CD 연결 | ✅ | 2026-12-30 | CI가 매니페스트 태그 자동 갱신·커밋 → ArgoCD 자동 배포 (E2E 검증) |
-| ch4 | 4.2 메트릭 모니터링 | ⬜ | | |
-| ch4 | 4.3 로그 수집 | ⬜ | | |
+| ch4 | 4.2 메트릭 모니터링 | ✅ | 2027-01-02 | kube-prometheus-stack(Prometheus/Grafana/Alertmanager/kube-state-metrics/node-exporter) 설치, Notiflex Overview 대시보드 생성 |
+| ch4 | 4.3 로그 수집 | ✅ | 2027-01-02 | Loki SingleBinary(PVC 5Gi) + Fluent Bit DaemonSet, Grafana Loki 데이터소스 — `{namespace="notiflex"}` 조회 검증 |
 | ch4 | 4.4 알림 | ⬜ | | |
 | ch5 | 5.2 트래픽 관리 | ⬜ | | |
 | ch5 | 5.3 무중단 배포 | ⬜ | | |
@@ -45,6 +45,8 @@
 | 배포 자동화(CD) | ArgoCD | Flux, Google Cloud Deploy, GitHub Actions 직접 apply | 선언형 YAML 그대로 추적, UI 가시성, 7장 App of Apps 네이티브 지원, Pull 방식이라 CI에 클러스터 자격증명 비노출 |
 | CI | GitHub Actions | Cloud Build 직접 호출 | 저장소와 통합, 방식 A(docker build/push)로 권한 단순 |
 | CI 인증 | Workload Identity Federation | SA 키(JSON) | 조직 정책이 SA 키 생성 차단 + 키리스라 유출 위험 없음 |
+| 관측(메트릭) | 자체 호스팅 kube-prometheus-stack | Managed Prometheus(gmp, 이미 동작 중), Datadog/New Relic(SaaS) | 책 실습 목적상 Prometheus+Grafana 구성을 직접 다루고, node-exporter·kube-state-metrics까지 일괄 설치 |
+| 관측(로그) | Loki + Fluent Bit | ELK(Elasticsearch) | 경량(SingleBinary)·Grafana 단일 UI 통합·라벨 기반 저비용 저장 |
 
 ## 현재 버전
 
@@ -53,6 +55,10 @@
 | Go | 1.25 | 2.6에서 go.mod 생성 (golang:1.25-alpine) |
 | Notiflex 이미지 | api:sha-270b650 | 2.6 v0.1.0 → 3.3 v0.1.1 → 3.5부터 CI가 sha-<7> 태그 관리 |
 | ArgoCD | v3.6.7 | 3.2 설치 (서버/CLI 동일 버전) |
+| kube-prometheus-stack | chart 97.3.1 | 4.2 설치 (Prometheus v3.17.0, Alertmanager v0.35.1, operator v0.96.0, node-exporter v1.13.1) |
+| Grafana | 13.4.1 | 4.2 — OOM 방지 위해 메모리 limit 512Mi |
+| Loki | chart 7.8.0 (app 3.6.x) | 4.3 SingleBinary, filesystem + PVC 5Gi |
+| Fluent Bit | chart grafana/fluent-bit 2.6.0 | 4.3 DaemonSet, Loki go 플러그인 |
 | Kafka | | |
 | OTel SDK | | |
 
@@ -62,10 +68,20 @@
 
 | 노드풀 | 머신 타입 | 노드 수 | 주요 워크로드 |
 |--------|----------|---------|-------------|
-| default-pool | e2-medium (Spot) | 2 | noti-api (배포 완료, 2 replicas) |
+| default-pool | e2-medium (Spot) | 2 | noti-api (2 replicas), 관측 스택, ArgoCD |
 
 - 클러스터: `noti-cluster` / 존: `asia-northeast3-a` (서울) / GKE Standard Zonal
 - GCP 프로젝트: `project-cb914de7-6f2d-4b1c-baf`
+
+**네임스페이스별 워크로드**
+
+| 네임스페이스 | 워크로드 |
+|-------------|----------|
+| `notiflex` | noti-api (Deployment 2 replicas) + Service(ClusterIP) |
+| `argocd` | ArgoCD (server/controller/repo/redis/dex 등) |
+| `monitoring` | Prometheus·Grafana·Alertmanager·kube-state-metrics·node-exporter(DaemonSet) + Loki(StatefulSet, PVC 5Gi)·Fluent Bit(DaemonSet) |
+
+> 관측 CPU requests 합계 ~230m(메트릭) + Loki/Fluent Bit 추가. ch6(CSI +240m) 진입 전 선제 축소 필요(가드레일).
 
 ## 트러블슈팅 이력
 
@@ -80,3 +96,7 @@
 | 3.4 | 조직 정책(`iam.disableServiceAccountKeyCreation`)으로 SA 키 발급 차단 | SA 키 대신 Workload Identity Federation(키리스)으로 전환 |
 | 3.4 | 첫 CI 실행 `artifactregistry.uploadArtifacts denied` | `github-ci` SA에 `roles/artifactregistry.writer` 재부여 (최초 부여가 IAM 전파 전 조용히 실패) |
 | 3.5 | CI SHA 태그 커밋과 로컬 시맨틱 버전 커밋 충돌 가능 | 태그 관리는 CI에 일임(로컬은 app/ 코드만 수정), 충돌 시 `git pull --no-rebase`로 해결 |
+| 4.2 | Grafana 13.4가 기동 시 ~236Mi 사용 → 256Mi limit에서 OOMKilled(exit 137) 재시작 반복 | 메모리 limit 256→512Mi, request 128→192Mi로 상향 (`helm-values/kube-prometheus.yaml`) |
+| 4.3 | Loki `persistence.enabled: false`(emptyDir) → read-only 루트FS에 `/var/loki` 생성 실패로 CrashLoop | filesystem 저장소용 PVC(5Gi)로 변경. StatefulSet 볼륨 불변이라 `helm uninstall` 후 재설치 |
+| 4.3 | Loki 차트 기본 memcached 캐시(수 GB)로 e2-medium 메모리 초과 위험 | `chunksCache.enabled=false`, `resultsCache.enabled=false`로 캐시 비활성화 |
+| 4.3 | Fluent Bit(grafana/fluent-bit) 기본 Loki 서비스명 `${RELEASE}-loki` ↔ 실제 `loki` 불일치 | `loki.serviceName: loki`로 지정 |

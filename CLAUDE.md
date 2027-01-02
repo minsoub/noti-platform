@@ -7,6 +7,7 @@ B2B 알림 SaaS 플랫폼, Kubernetes 운영 환경 구축 실습 프로젝트
 - **컨테이너** : scratch 베이스 이미지 (최소 크기)
 - **인프라** : GKE Standard (Zonal)
 - **CI/CD**: GitHub Actions(CI, WIF 키리스 인증) + ArgoCD(GitOps CD, v3.6.7)
+- **관측(4장)**: Prometheus + Grafana + Alertmanager(kube-prometheus-stack), Loki + Fluent Bit — `monitoring` 네임스페이스, Helm values는 `helm-values/`
 
 ## GCP 설정
 - **프로젝트 ID**: project-cb914de7-6f2d-4b1c-baf
