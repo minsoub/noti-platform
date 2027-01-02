@@ -1,0 +1,67 @@
+# kube-prometheus-stack Helm values (Notiflex)
+# e2-medium 2노드 리소스 제약에 맞춘 requests 축소 (가드레일 ch4.2 / resource-budget)
+# 설치: helm install kube-prometheus prometheus-community/kube-prometheus-stack \
+#         -n monitoring -f helm-values/kube-prometheus.yaml
+#
+# ⚠️ ch6(CSI DaemonSet +240m) 진입 전에는 아래 requests를 5m 수준으로 추가 축소해야 한다.
+
+# ---------------- Prometheus ----------------
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    # 학습용: 영속 스토리지 없이 emptyDir 사용(재시작 시 데이터 소실).
+    # 영속이 필요하면 storageSpec(PVC)을 추가한다.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 512Mi
+
+# ---------------- Grafana ----------------
+grafana:
+  # adminPassword는 여기에 넣지 않는다(시크릿 커밋 금지).
+  # 기본 시크릿(kube-prometheus-grafana)에서 조회한다.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+# ---------------- Alertmanager ----------------
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 25m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+# ---------------- Prometheus Operator ----------------
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+# ---------------- kube-state-metrics ----------------
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
+# ---------------- node-exporter ----------------
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
